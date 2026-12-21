@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1220" viewBox="0 0 1600 1220" role="img" aria-labelledby="title description">
+  <title id="title">Stock Alert System Architecture</title>
+  <desc id="description">Architecture overview of price polling, alert email delivery through the transactional outbox, live updates, and database retry handling.</desc>
+  <defs>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#2878b8"/>
+    </marker>
+    <marker id="arrow-purple" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#8054b8"/>
+    </marker>
+    <marker id="arrow-gray" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#66758a"/>
+    </marker>
+    <marker id="arrow-red" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#dc6868"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; fill: #172436; }
+      .title { font-size: 32px; font-weight: 700; }
+      .subtitle { font-size: 16px; fill: #657387; }
+      .lane-title { font-size: 15px; font-weight: 700; letter-spacing: 1.1px; }
+      .node-title { font-size: 18px; font-weight: 700; }
+      .node-copy { font-size: 13px; fill: #5c6b7d; }
+      .node-tag { font-size: 12px; font-weight: 600; fill: #46566a; }
+      .card { fill: #ffffff; stroke-width: 1.7; rx: 14; }
+      .arrow { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1160" fill="#f6f8fb"/>
+  <text x="54" y="58" class="title">Stock Alert System</text>
+  <text x="54" y="88" class="subtitle">Price polling, alert delivery, real-time updates and retry handling</text>
+
+  <!-- Lane 1: price polling -->
+  <rect x="40" y="125" width="1520" height="205" rx="20" fill="#eaf4fb" stroke="#d3e6f3"/>
+  <text x="66" y="158" class="lane-title" fill="#3478a6">01  PRICE POLLING</text>
+
+  <path class="arrow" stroke="#2878b8" marker-end="url(#arrow-blue)" d="M275 244 H335"/>
+  <path class="arrow" stroke="#2878b8" marker-end="url(#arrow-blue)" d="M595 244 H650"/>
+  <path class="arrow" stroke="#2878b8" marker-end="url(#arrow-blue)" d="M965 244 H1020"/>
+
+  <rect x="65" y="190" width="210" height="108" class="card" stroke="#65b38f"/>
+  <text x="88" y="226" class="node-title">yfinance</text>
+  <text x="88" y="252" class="node-copy">External market prices</text>
+  <text x="88" y="274" class="node-copy">Polled periodically</text>
+
+  <rect x="335" y="190" width="260" height="108" class="card" stroke="#65b38f"/>
+  <text x="359" y="226" class="node-title">Price Monitor</text>
+  <text x="359" y="252" class="node-copy">Fetches active symbols</text>
+  <text x="359" y="274" class="node-copy">Compares prices and publishes changes</text>
+
+  <rect x="650" y="190" width="315" height="108" class="card" stroke="#438fc8"/>
+  <text x="674" y="226" class="node-title">Shared state</text>
+  <text x="674" y="252" class="node-copy">Redis: price cache</text>
+  <text x="674" y="274" class="node-copy">PostgreSQL: assets, users and alerts</text>
+
+  <rect x="1020" y="190" width="475" height="108" class="card" stroke="#df9d39"/>
+  <text x="1045" y="226" class="node-title">RabbitMQ · price fanout</text>
+  <text x="1045" y="252" class="node-copy">stock_price_fanout_exchange</text>
+  <text x="1045" y="274" class="node-copy">Delivers each price update to both consumers</text>
+
+  <!-- Lane 2: alert and email flow -->
+  <rect x="40" y="350" width="1520" height="270" rx="20" fill="#fff5df" stroke="#f0e2bd"/>
+  <text x="66" y="383" class="lane-title" fill="#9a6b22">02  ALERT → EMAIL · TRANSACTIONAL OUTBOX</text>
+
+  <path class="arrow" stroke="#8054b8" marker-end="url(#arrow-purple)" d="M260 496 H300"/>
+  <path class="arrow" stroke="#66758a" marker-end="url(#arrow-gray)" d="M535 496 H575"/>
+  <path class="arrow" stroke="#8054b8" marker-end="url(#arrow-purple)" d="M785 496 H825"/>
+  <path class="arrow" stroke="#8054b8" marker-end="url(#arrow-purple)" d="M1060 496 H1100"/>
+  <path class="arrow" stroke="#2878b8" marker-end="url(#arrow-blue)" d="M1320 496 H1360"/>
+
+  <rect x="60" y="420" width="200" height="150" class="card" stroke="#a16aca"/>
+  <text x="80" y="458" class="node-title">Trigger Checker</text>
+  <text x="80" y="486" class="node-copy">Consumes price fanout</text>
+  <text x="80" y="508" class="node-copy">Checks active alerts</text>
+  <text x="80" y="540" class="node-tag">On match</text>
+
+  <rect x="300" y="420" width="235" height="150" class="card" stroke="#438fc8"/>
+  <text x="320" y="458" class="node-title">PostgreSQL</text>
+  <text x="320" y="486" class="node-copy">ACTIVE → PENDING</text>
+  <text x="320" y="508" class="node-copy">Alert and outbox event</text>
+  <text x="320" y="540" class="node-tag">Committed together</text>
+
+  <rect x="575" y="420" width="210" height="150" class="card" stroke="#df9d39"/>
+  <text x="595" y="458" class="node-title">Outbox Worker</text>
+  <text x="595" y="486" class="node-copy">Claims pending events</text>
+  <text x="595" y="508" class="node-copy">Retries failed publishes</text>
+  <text x="595" y="540" class="node-tag">Leased processing</text>
+
+  <rect x="825" y="420" width="235" height="150" class="card" stroke="#df9d39"/>
+  <text x="845" y="458" class="node-title">RabbitMQ queues</text>
+  <text x="845" y="486" class="node-copy">email_queue</text>
+  <text x="845" y="508" class="node-copy">alert_status_queue</text>
+  <text x="845" y="540" class="node-tag">Durable messages</text>
+
+  <rect x="1100" y="420" width="220" height="150" class="card" stroke="#a16aca"/>
+  <text x="1120" y="458" class="node-title">Email Consumer</text>
+  <text x="1120" y="486" class="node-copy">Idempotency check</text>
+  <text x="1120" y="508" class="node-copy">Sends email; updates status</text>
+  <text x="1120" y="540" class="node-tag">SENT / FAILED</text>
+
+  <rect x="1360" y="420" width="175" height="150" class="card" stroke="#65b38f"/>
+  <text x="1380" y="458" class="node-title">SMTP</text>
+  <text x="1380" y="486" class="node-copy">Email delivery</text>
+
+  <!-- Lane 3: live updates -->
+  <rect x="40" y="640" width="1520" height="205" rx="20" fill="#f1ebf8" stroke="#e0d3ef"/>
+  <text x="66" y="673" class="lane-title" fill="#76509e">03  LIVE USER UPDATES</text>
+
+  <path class="arrow" stroke="#8054b8" marker-end="url(#arrow-purple)" d="M360 757 H430"/>
+  <path class="arrow" stroke="#8054b8" marker-end="url(#arrow-purple)" d="M710 757 H780"/>
+  <path class="arrow" stroke="#2878b8" marker-end="url(#arrow-blue)" d="M1080 757 H1150"/>
+  <path class="arrow" stroke="#8054b8" marker-end="url(#arrow-purple)" d="M942 570 V718"/>
+
+  <rect x="80" y="700" width="280" height="112" class="card" stroke="#a16aca"/>
+  <text x="104" y="737" class="node-title">Price Broadcast</text>
+  <text x="104" y="763" class="node-copy">Consumes price fanout</text>
+  <text x="104" y="785" class="node-copy">Maps changed prices to users</text>
+
+  <rect x="430" y="700" width="280" height="112" class="card" stroke="#df9d39"/>
+  <text x="454" y="737" class="node-title">RabbitMQ</text>
+  <text x="454" y="763" class="node-copy">price_change_queue</text>
+  <text x="454" y="785" class="node-copy">Alert status events also delivered</text>
+
+  <rect x="780" y="700" width="300" height="112" class="card" stroke="#8054b8"/>
+  <text x="804" y="737" class="node-title">FastAPI · WebSocket</text>
+  <text x="804" y="763" class="node-copy">Consumes price and status queues</text>
+  <text x="804" y="785" class="node-copy">Forwards updates to connected users</text>
+
+  <rect x="1150" y="700" width="300" height="112" class="card" stroke="#df9d39"/>
+  <text x="1174" y="737" class="node-title">Browser / Mobile</text>
+  <text x="1174" y="763" class="node-copy">Live price and alert status</text>
+
+  <!-- Lane 4: failed price persistence recovery -->
+  <rect x="40" y="865" width="1520" height="295" rx="20" fill="#eef1f5" stroke="#dce2e9"/>
+  <text x="66" y="898" class="lane-title" fill="#586779">04  PRICE DATABASE RECOVERY</text>
+
+  <path class="arrow" stroke="#66758a" marker-end="url(#arrow-gray)" d="M300 990 H350"/>
+  <path class="arrow" stroke="#66758a" marker-end="url(#arrow-gray)" d="M590 990 H640"/>
+  <path class="arrow" stroke="#66758a" marker-end="url(#arrow-gray)" d="M880 990 H930"/>
+  <path class="arrow" stroke="#dc6868" stroke-dasharray="7 6" marker-end="url(#arrow-red)" d="M760 1070 V1120 H1375 V1070"/>
+
+  <rect x="60" y="925" width="240" height="145" class="card" stroke="#65b38f"/>
+  <text x="82" y="963" class="node-title">Price write fails</text>
+  <text x="82" y="991" class="node-copy">Price Monitor enqueues</text>
+  <text x="82" y="1013" class="node-copy">the update for retry</text>
+
+  <rect x="350" y="925" width="240" height="145" class="card" stroke="#df9d39"/>
+  <text x="372" y="963" class="node-title">Retry queue</text>
+  <text x="372" y="991" class="node-copy">assets_prices_retry_queue</text>
+  <text x="372" y="1013" class="node-copy">Durable delivery</text>
+
+  <rect x="640" y="925" width="240" height="145" class="card" stroke="#a16aca"/>
+  <text x="662" y="963" class="node-title">DB Sync Worker</text>
+  <text x="662" y="991" class="node-copy">Retries PostgreSQL updates</text>
+  <text x="662" y="1013" class="node-copy">Up to 3 attempts</text>
+
+  <rect x="930" y="925" width="240" height="145" class="card" stroke="#438fc8"/>
+  <text x="952" y="963" class="node-title">PostgreSQL</text>
+  <text x="952" y="991" class="node-copy">Receives a successful</text>
+  <text x="952" y="1013" class="node-copy">price update</text>
+
+  <rect x="1220" y="925" width="315" height="145" class="card" stroke="#dc6868"/>
+  <text x="1244" y="963" class="node-title">Dead-letter queue</text>
+  <text x="1244" y="991" class="node-copy">Receives messages only after</text>
+  <text x="1244" y="1013" class="node-copy">all retry attempts fail</text>
+  <text x="1244" y="1045" class="node-tag">For inspection / replay</text>
+
+  <text x="60" y="1190" class="node-copy">Solid arrows show the main workflow. The dashed red arrow shows messages sent to the dead-letter queue after retry exhaustion.</text>
+</svg>

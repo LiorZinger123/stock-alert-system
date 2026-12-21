@@ -3,7 +3,7 @@
 Stock Alert System is a full-stack application for tracking stocks and creating stock price alerts.
 The frontend uses React, while the backend is built with FastAPI, PostgreSQL, Redis, and RabbitMQ.
 
-![System Architecture](docs/system-architecture.jpg)
+![System Architecture](docs/system-architecture.svg)
 
 ## Features
 
