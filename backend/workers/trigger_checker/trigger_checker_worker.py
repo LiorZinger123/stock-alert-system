@@ -81,10 +81,27 @@ class TriggerCheckerWorker:
 
     async def trigger_notification(self, alert: Alert, current_price: float) -> None:
         try:
-            await self.alert_service.mark_alert_as_pending(alert.id, current_price)
-            await self.notification_service.send_email_notification(alert, current_price)
-            await self.notification_service.send_alert_status_notification(
-                alert.user_id, alert.id, AlertStatus.PENDING, current_price
+            outbox_messages = [
+                {
+                    "event_type": "email.alert_triggered",
+                    "destination_queue": self.notification_service.email_queue_name,
+                    "payload": self.notification_service.build_email_payload(alert, current_price)
+                },
+                {
+                    "event_type": "alert.status_changed",
+                    "destination_queue": self.notification_service.alert_status_queue_name,
+                    "payload": self.notification_service.build_alert_status_payload(
+                        alert.user_id,
+                        alert.id,
+                        AlertStatus.PENDING,
+                        current_price
+                    )
+                }
+            ]
+            await self.alert_service.mark_alert_as_pending(
+                alert.id,
+                current_price,
+                outbox_messages
             )
         except Exception as e:
             logger.error(f"Failed to process notification pipeline for alert {alert.id}: {e}")

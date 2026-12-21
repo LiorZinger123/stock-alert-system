@@ -39,10 +39,29 @@ class EmailWorker:
                     async with message.process():
                         try:
                             body = json.loads(message.body.decode())
-                            alert_id = body.get('alert_id')
+                            event_id = body.get("event_id")
+                            event_type = body.get("event_type", "email.alert_triggered")
+                            payload = body.get("payload", body)
+                            alert_id = payload.get('alert_id')
                             logger.info(f"Received message for alert: {alert_id}")
-                            
-                            await self.send_email_task(**body)
+
+                            if event_id is None:
+                                raise ValueError("Email event is missing event_id")
+
+                            should_process = await self.alert_service.try_start_event(
+                                int(event_id),
+                                event_type
+                            )
+                            if should_process:
+                                await self.send_email_task(
+                                    event_id=int(event_id),
+                                    **payload
+                                )
+                            elif await self.alert_service.is_event_finished(int(event_id)):
+                                logger.info("Event %s was already processed; acknowledging", event_id)
+                            else:
+                                logger.warning("Event %s is still processing; requeueing", event_id)
+                                await message.nack(requeue=True)
                         except Exception as e:
                             logger.exception(f"Error processing email message: {e}")
                             await asyncio.sleep(2)
@@ -50,6 +69,7 @@ class EmailWorker:
 
     async def send_email_task(
         self, 
+        event_id: int,
         user_id: int, 
         alert_id: int, 
         user_email: str, 
@@ -59,6 +79,12 @@ class EmailWorker:
         condition: str
     ) -> bool:
         logger.info(f"Processing email for alert {alert_id}")
+
+        existing_status = await self.alert_service.get_alert_status(alert_id)
+        if existing_status == AlertStatus.SENT.value:
+            await self.alert_service.finish_event(event_id)
+            logger.info("Alert %s is already SENT; skipping duplicate email", alert_id)
+            return True
         
         try:
             await self.email_service.send(
@@ -69,17 +95,38 @@ class EmailWorker:
                 ticker=symbol,
                 target_price=target_price
             )
-            await self.alert_service.update_alert_status(alert_id, AlertStatus.SENT)
-            
-            try:
-                await self.notification_service.send_alert_status_notification(user_id, alert_id, AlertStatus.SENT)
-            except Exception as e:
-                logger.error(f"Failed to send status notification for {alert_id}: {e}")
+            await self.alert_service.update_alert_status(
+                alert_id,
+                AlertStatus.SENT,
+                [{
+                    "event_type": "alert.status_changed",
+                    "destination_queue": self.notification_service.alert_status_queue_name,
+                    "payload": self.notification_service.build_alert_status_payload(
+                        user_id,
+                        alert_id,
+                        AlertStatus.SENT
+                    )
+                }]
+            )
+            await self.alert_service.finish_event(event_id)
                 
             logger.info(f"Email sent and status updated for {alert_id}")
             return True
             
         except Exception as e:
-            await self.alert_service.update_alert_status(alert_id, AlertStatus.FAILED)
+            await self.alert_service.update_alert_status(
+                alert_id,
+                AlertStatus.FAILED,
+                [{
+                    "event_type": "alert.status_changed",
+                    "destination_queue": self.notification_service.alert_status_queue_name,
+                    "payload": self.notification_service.build_alert_status_payload(
+                        user_id,
+                        alert_id,
+                        AlertStatus.FAILED
+                    )
+                }]
+            )
+            await self.alert_service.finish_event(event_id, result=f"failed: {str(e)}")
             logger.error(f"Failed to send email for {alert_id}: {str(e)}")
             raise e

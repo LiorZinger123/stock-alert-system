@@ -1,57 +1,178 @@
-The system follows an asynchronous, event-driven microservices pattern. This decouples the user-facing API from intensive background processing tasks, ensuring high availability and responsiveness.
+# Stock Alert System
 
-![System Architecture](docs/system-architecture.jpg)
+Stock Alert System is a full-stack application for tracking stocks and creating stock price alerts.
+The frontend uses React, while the backend is built with FastAPI, PostgreSQL, Redis, and RabbitMQ.
 
-## Getting Started
+![System Architecture](docs/system-architecture.svg)
 
-### Prerequisites
-1. **Docker**: Ensure [Docker Desktop](https://www.docker.com/products/docker-desktop/) is installed and running on your machine.
-2. **Configuration**: You must configure your environment variables before starting.
-    * Navigate to the `backend/` directory.
-    * Copy the example environment file: `cp .env.example .env`
-    * Open `.env` and provide the necessary credentials (DB URLs, SMTP settings, etc.).
-    * Navigate to the `frontend/` directory.
-    * Copy the example environment file: `cp .env.example .env`
-    * Open `.env` and provide the necessary credentials (Backend url, Google client id)
+## Features
 
-### Running the System
-To launch the system, run the following commands in the root directory:
+- Local and Google authentication.
+- Stock search and current price lookup.
+- Create, update, and delete price alerts.
+- Background stock-price monitoring.
+- Price-trigger validation.
+- Email and WebSocket notifications.
+- Reliable event delivery using the Outbox pattern.
 
-```bash
-# Start the system in detached mode
-docker-compose up -d
+## Components
 
-# Stop and remove volumes (Warning: resets database data)
-docker-compose down -v
+| Service | Purpose |
+| --- | --- |
+| `frontend` | React/Vite user interface |
+| `backend` | FastAPI REST API and WebSocket gateway |
+| `db` | PostgreSQL database |
+| `redis` | Cache, tokens, and temporary data |
+| `rabbitmq` | Message broker for asynchronous tasks |
+| `price_monitor` | Retrieves stock prices and updates Redis/PostgreSQL |
+| `trigger_checker` | Checks active alerts against current prices |
+| `outbox_worker` | Publishes Outbox events to RabbitMQ |
+| `email_consumer` | Sends emails and updates alert status |
+| `price_broadcast` | Sends live price updates to clients |
+| `db_sync` | Synchronizes background database data |
+
+## Prerequisites
+
+- Docker Desktop with Docker Compose.
+- An SMTP account for email notifications.
+- A Google OAuth Client ID when using Google login.
+
+## Environment Configuration
+
+Copy the example environment files:
+
+```powershell
+Copy-Item backend\.env.example backend\.env
+Copy-Item frontend\.env.example frontend\.env
 ```
 
-### Updating a Single Container
-If you make changes to a specific service (e.g., `backend`) and want to update only that container without restarting the entire stack, use:
+Update [backend/.env](/C:/Users/User/OneDrive/Desktop/Lior/Projects/stock-alert-system/backend/.env) and [frontend/.env](/C:/Users/User/OneDrive/Desktop/Lior/Projects/stock-alert-system/frontend/.env).
 
-```bash
-# Rebuild and recreate only the specified service
-docker-compose up -d --no-deps --build <service_name>
+Do not change Docker service hostnames such as `db`, `redis`, or `rabbitmq` when running inside Docker.
+
+## Run with Docker
+
+Build and start the complete system:
+
+```powershell
+docker compose up -d --build
+docker compose exec backend alembic upgrade head
+docker compose ps
 ```
-*Note: Replace `<service_name>` with the name of the service defined in your docker-compose.yml (e.g., `backend`, `email_consumer`).*
+
+Start the system normally after the first build:
+
+```powershell
+docker compose up -d
+```
+
+Application URLs:
+
+- Frontend: http://localhost:3000
+- Backend: http://localhost:8000
+- FastAPI documentation: http://localhost:8000/docs
+- RabbitMQ management: http://localhost:15672
 
 ## Database Migrations
-We use Alembic for database migrations. To apply changes to your database schema, run:
 
-```bash
-# Generate a new migration based on your current models
-docker-compose exec backend alembic revision --autogenerate -m "initial_migration"
+Create a migration:
 
-# Apply the migration to the database
-docker-compose exec backend alembic upgrade head
+```powershell
+docker compose exec backend alembic revision --autogenerate -m "describe_change"
 ```
 
-### Note on Migration Reset
-The command `Remove-Item -Path . ackend\migrations ersions\* -Filter "*.py" -Exclude "__init__.py" -Force` is used to **completely wipe your existing migration history**.
+Apply migrations:
 
-**You do not need this command under normal circumstances.** You should only use it if you are in the early development phase and decide to completely restructure your database models and need to restart your migration history from scratch. Using this in a production or stable development environment will cause synchronization issues between your code and your database schema.
+```powershell
+docker compose exec backend alembic upgrade head
+```
+
+Check the current migration:
+
+```powershell
+docker compose exec backend alembic current
+```
+
+## Logs
+
+All service logs:
+
+```powershell
+docker compose logs -f
+```
+
+Alert and Outbox logs:
+
+```powershell
+docker compose logs -f backend trigger_checker outbox_worker email_consumer
+```
+
+## Outbox Flow
+
+1. `trigger_checker` detects an alert that matches the current price.
+2. The alert is changed to `PENDING`.
+3. Email and status events are inserted into the Outbox table in the same database transaction.
+4. `outbox_worker` publishes pending events to RabbitMQ.
+5. `email_consumer` sends the email and changes the alert to `SENT` or `FAILED`.
+6. Status events are also processed through the Outbox.
+
+Relevant tables:
+
+- `outbox_events`: Events waiting for publication or currently leased for processing.
+- `processed_events`: Idempotency records used by Consumers.
+
+Inspect Outbox state:
+
+```sql
+SELECT id, event_type, status, attempts, lease_until, last_error
+FROM outbox_events
+ORDER BY id DESC;
+
+SELECT event_id, event_type, status, result
+FROM processed_events
+ORDER BY event_id DESC;
+```
+
+## Stop the System
+
+Stop containers and preserve data:
+
+```powershell
+docker compose down
+```
+
+Remove containers and volumes:
+
+```powershell
+docker compose down -v
+```
+
+`docker compose down -v` deletes PostgreSQL and RabbitMQ data.
+
+## Run Locally Without Docker Containers
+
+Backend:
+
+```powershell
+cd backend
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn main:app --reload
+```
+
+Frontend:
+
+```powershell
+cd frontend
+Copy-Item .env.example .env
+npm install
+npm run dev
+```
+
+PostgreSQL, Redis, and RabbitMQ must still run separately or through Docker.
 
 ## Documentation
-- **Backend**: For a detailed breakdown of the backend components, data flows, and technology stack,
-see [backend/README_BACKEND.md](backend/README_BACKEND.md).
-- **Frontend**: For an overview of the React architecture, state management, and setup,
-see [frontend/README_FRONTEND.md](frontend/README_FRONTEND.md).
+
+- [Backend documentation](backend/README.md)
+- [Frontend documentation](frontend/README.md)
