@@ -17,7 +17,11 @@ class NotificationService:
         self.price_change_queue_name = PRICE_CHANGE_QUEUE_NAME
 
     async def send_email_notification(self, alert: Alert, current_price: float) -> None:
-        email_payload = {
+        email_payload = self.build_email_payload(alert, current_price)
+        await self.publisher.publish_to_queue(self.email_queue_name, email_payload)
+
+    def build_email_payload(self, alert: Alert, current_price: float) -> dict:
+        return {
             "user_id": alert.user_id,
             "alert_id": alert.id,
             "user_email": alert.owner.email,
@@ -26,7 +30,6 @@ class NotificationService:
             "current_price": str(current_price),
             "condition": str(alert.condition.value) if hasattr(alert.condition, 'value') else str(alert.condition)
         }
-        await self.publisher.publish_to_queue(self.email_queue_name, email_payload)
 
     async def send_alert_status_notification(
         self, 
@@ -35,7 +38,17 @@ class NotificationService:
         status: AlertStatus, 
         price: float | None = None
     ) -> None:
-        alert_status_payload = {
+        alert_status_payload = self.build_alert_status_payload(user_id, alert_id, status, price)
+        await self.publisher.publish_to_queue(self.alert_status_queue_name, alert_status_payload)
+
+    def build_alert_status_payload(
+        self,
+        user_id: int,
+        alert_id: int,
+        status: AlertStatus,
+        price: float | None = None
+    ) -> dict:
+        return {
             "type": QueueNotificationPayloadTypes.ALERT_STATUS.value,
             "data": {
                 "user_id": user_id,
@@ -44,7 +57,6 @@ class NotificationService:
                 "triggered_price": price
             }
         }
-        await self.publisher.publish_to_queue(self.alert_status_queue_name, alert_status_payload)
 
     async def send_price_change_notification(self, user_id: int, payload: dict) -> None:
         price_change_payload = {

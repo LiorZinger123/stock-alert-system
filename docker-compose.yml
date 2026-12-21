@@ -112,6 +112,20 @@ services:
         condition: service_healthy
     restart: always
 
+  outbox_worker:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    volumes:
+      - ./backend:/app
+    command: python -m workers.outbox.main
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+
   db_sync:
     build: ./backend
     env_file:
