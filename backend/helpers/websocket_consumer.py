@@ -25,12 +25,23 @@ async def generic_queue_consumer(queue_name: str):
                     async for message in queue_iter:
                         async with message.process():
                             data = json.loads(message.body.decode())
-                            payload = data.get("data", {})
+                            event_id = data.get("event_id")
+                            message_body = data.get("payload", data)
+                            payload = message_body.get("data", {})
                             user_id = payload.get("user_id")
-                            if user_id:
-                                await ws_connection_manager.send_to_user(user_id, data)
+                            if user_id is not None:
+                                await ws_connection_manager.send_to_user(
+                                    int(user_id),
+                                    message_body
+                                )
+                                if event_id is not None:
+                                    logger.debug(
+                                        "Delivered live event %s to user %s",
+                                        event_id,
+                                        user_id
+                                    )
                             else:
-                                logger.warning(f"Missing user_id in message: {data}")
+                                logger.warning("Missing user_id in message: %s", data)
         except asyncio.CancelledError:
             logger.info(f"Consumer for {queue_name} cancelled successfully.")
             break
