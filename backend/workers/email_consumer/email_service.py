@@ -28,5 +28,6 @@ class EmailService:
             port=email_settings.SMTP_PORT, 
             username=email_settings.SMTP_USER, 
             password=email_settings.SMTP_PASSWORD, 
-            start_tls=True
+            start_tls=True,
+            timeout=email_settings.SMTP_TIMEOUT_SECONDS
         )

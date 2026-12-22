@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from core.config import settings
 from .price_monitor import PriceMonitor
 from core.database import AsyncSessionLocal
 from services.container import market_cache
@@ -24,7 +25,7 @@ async def main():
     
     logger.info("Worker started.")
     try:
-        await monitor.run_loop()
+        await monitor.run_loop(interval=settings.PRICE_MONITOR_INTERVAL_SECONDS)
     except Exception as e:
         logger.error(f"Worker crashed: {e}")
     finally:

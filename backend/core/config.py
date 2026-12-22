@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     RABBITMQ_PORT: int = 5672
     RABBITMQ_SCHEME: str = "amqp"
 
+    PRICE_MONITOR_INTERVAL_SECONDS: int = 15
+    OUTBOX_POLL_INTERVAL_SECONDS: float = 0.5
+
     @property
     def DATABASE_URL(self) -> str:
         return f"postgresql+asyncpg://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
