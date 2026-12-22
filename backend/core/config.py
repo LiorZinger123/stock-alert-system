@@ -8,32 +8,39 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 class Settings(BaseSettings):
     IS_PRODUCTION: str = "False"
 
+    FRONTEND_URL: str = ""
+
     JWT_SECRET: str = "dev-secret-key"
     JWT_ALGORITHM: str = "HS256"
-    
+
     DB_USER: str = "postgres"
     DB_PASSWORD: str = "password"
     DB_HOST: str = "localhost"
+    DB_PORT: int = 5432
     DB_NAME: str = "myapp"
-    
+
     REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = 6379
 
     RABBITMQ_DEFAULT_USER: str = "guest"
     RABBITMQ_DEFAULT_PASS: str = "guest"
+    RABBITMQ_HOST: str = "rabbitmq"
+    RABBITMQ_PORT: int = 5672
+    RABBITMQ_SCHEME: str = "amqp"
 
     @property
     def DATABASE_URL(self) -> str:
-        return f"postgresql+asyncpg://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:5432/{self.DB_NAME}"
-    
+        return f"postgresql+asyncpg://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
+
     @property
     def RABBITMQ_URL(self) -> str:
-        return f"amqp://{self.RABBITMQ_DEFAULT_USER}:{self.RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/"
-
+        return f"{self.RABBITMQ_SCHEME}://{self.RABBITMQ_DEFAULT_USER}:{self.RABBITMQ_DEFAULT_PASS}@{self.RABBITMQ_HOST}:{self.RABBITMQ_PORT}/"
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore"
     )
+
 
 settings = Settings()
