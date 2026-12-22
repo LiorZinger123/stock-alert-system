@@ -1,0 +1,22 @@
+services:
+  floci:
+    image: floci/floci:latest
+    ports:
+      - "4566:4566"            # כל ה-API של AWS
+      - "7001-7010:7001-7010"  # RDS
+      - "6379-6399:6379-6399"  # ElastiCache
+      - "8080:80"              # ALB
+    environment:
+      - FLOCI_SERVICES_ECR_URI_STYLE=path
+      - FLOCI_STORAGE_MODE=persistent
+      - FLOCI_SERVICES_ECS_DOCKER_NETWORK=infra_default
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./floci-data:/app/data
+
+  frontend-proxy:
+    image: nginx:alpine
+    ports:
+      - "3000:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
