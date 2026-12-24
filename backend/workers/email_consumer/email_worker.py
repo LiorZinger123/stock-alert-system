@@ -4,6 +4,7 @@ import asyncio
 import aio_pika
 from helpers.enums import AlertStatus
 from .email_service import EmailService
+from .email_settings import email_settings
 from core.database import AsyncSessionLocal
 from helpers.constants import EMAIL_NOTIFICATION_QUEUE_NAME
 from ..shared.worker_alert_service import WorkerAlertService
@@ -86,15 +87,29 @@ class EmailWorker:
             logger.info("Alert %s is already SENT; skipping duplicate email", alert_id)
             return True
         
-        try:
-            await self.email_service.send(
-                email=user_email,
-                alert_id=alert_id,
-                price=float(current_price),
-                condition=condition,
-                ticker=symbol,
-                target_price=target_price
-            )
+        last_error: Exception | None = None
+        max_attempts = max(1, email_settings.SMTP_MAX_ATTEMPTS)
+        email_sent = False
+
+        for attempt in range(1, max_attempts + 1):
+            try:
+                await self.email_service.send(
+                    email=user_email,
+                    alert_id=alert_id,
+                    price=float(current_price),
+                    condition=condition,
+                    ticker=symbol,
+                    target_price=target_price
+                )
+                email_sent = True
+                break
+            except Exception as exc:
+                last_error = exc
+                if attempt < max_attempts:
+                    delay = email_settings.SMTP_RETRY_DELAY_SECONDS * (2 ** (attempt - 1))
+                    await asyncio.sleep(delay)
+
+        if email_sent:
             await self.alert_service.update_alert_status(
                 alert_id,
                 AlertStatus.SENT,
@@ -109,24 +124,26 @@ class EmailWorker:
                 }]
             )
             await self.alert_service.finish_event(event_id)
-                
-            logger.info(f"Email sent and status updated for {alert_id}")
+            logger.info("Email sent and status updated for %s", alert_id)
             return True
-            
-        except Exception as e:
-            await self.alert_service.update_alert_status(
-                alert_id,
-                AlertStatus.FAILED,
-                [{
-                    "event_type": "alert.status_changed",
-                    "destination_queue": self.notification_service.alert_status_queue_name,
-                    "payload": self.notification_service.build_alert_status_payload(
-                        user_id,
-                        alert_id,
-                        AlertStatus.FAILED
-                    )
-                }]
-            )
-            await self.alert_service.finish_event(event_id, result=f"failed: {str(e)}")
-            logger.error(f"Failed to send email for {alert_id}: {str(e)}")
-            raise e
+
+        await self.alert_service.update_alert_status(
+            alert_id,
+            AlertStatus.FAILED,
+            [{
+                "event_type": "alert.status_changed",
+                "destination_queue": self.notification_service.alert_status_queue_name,
+                "payload": self.notification_service.build_alert_status_payload(
+                    user_id,
+                    alert_id,
+                    AlertStatus.FAILED
+                )
+            }]
+        )
+        await self.alert_service.finish_event(
+            event_id,
+            result=f"failed: {str(last_error)}"
+        )
+        if last_error is not None:
+            raise last_error
+        raise RuntimeError("Email send failed without an error")

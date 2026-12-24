@@ -117,18 +117,26 @@ class WorkerAlertService:
         alert_id: int,
         trigger_price: float,
         outbox_messages: list[dict] | None = None
-    ) -> None:
+    ) -> bool:
         async with self.session_factory() as session:
             query = (
                 update(Alert)
-                .where(Alert.id == alert_id)
+                .where(
+                    Alert.id == alert_id,
+                    Alert.status == AlertStatus.ACTIVE.value
+                )
                 .values(
                     status=AlertStatus.PENDING.value,
                     triggered_price=trigger_price,
                     triggered_at=func.now()
                 )
+                .returning(Alert.id)
             )
-            await session.execute(query)
+            result = await session.execute(query)
+            updated_alert_id = result.scalar_one_or_none()
+            if updated_alert_id is None:
+                await session.rollback()
+                return False
             for message in outbox_messages or []:
                 session.add(OutboxEvent(
                     event_type=message["event_type"],
@@ -136,6 +144,7 @@ class WorkerAlertService:
                     payload=message["payload"]
                 ))
             await session.commit()
+            return True
 
     async def fetch_active_alerts_by_symbols(self, changed_symbols: list[str]) -> Sequence[Row]:
         async with self.session_factory() as session:

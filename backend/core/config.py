@@ -30,6 +30,7 @@ class Settings(BaseSettings):
 
     PRICE_MONITOR_INTERVAL_SECONDS: int = 15
     OUTBOX_POLL_INTERVAL_SECONDS: float = 0.5
+    PRICE_FETCH_TIMEOUT_SECONDS: int = 15
 
     @property
     def DATABASE_URL(self) -> str:
