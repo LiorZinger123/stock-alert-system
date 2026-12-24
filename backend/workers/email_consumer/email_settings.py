@@ -11,6 +11,8 @@ class EmailSettings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_TIMEOUT_SECONDS: float = 20.0
+    SMTP_MAX_ATTEMPTS: int = 3
+    SMTP_RETRY_DELAY_SECONDS: float = 2.0
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

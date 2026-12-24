@@ -1,8 +1,10 @@
 import math
 import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import yfinance as yf
 from services.cache_managers import MarketCache
+from core.config import settings
 from services.container import rabbitmq_publisher
 from helpers.constants import STOCK_PRICE_FANOUT_EXCHANGE
 from ..shared.worker_alert_service import WorkerAlertService
@@ -86,25 +88,42 @@ class PriceMonitor:
             for i in range(0, len(lst), n):
                 yield lst[i:i + n]
 
-        for chunk in get_chunks(symbols, chunk_size):
+        def fetch_chunk(chunk: list[str]) -> dict:
             try:
                 tickers = yf.Tickers(" ".join(chunk))
-                data = tickers.history(period="1d", interval="1m", progress=False)
+                data = tickers.history(
+                    period="1d",
+                    interval="1m",
+                    progress=False,
+                    timeout=settings.PRICE_FETCH_TIMEOUT_SECONDS
+                )
                 
                 if data is not None and not data.empty and 'Close' in data.columns:
                     latest_data = data['Close'].iloc[-1]
                     batch_prices = latest_data.to_dict()
-                    
+
+                    chunk_prices = {}
                     for symbol, price in batch_prices.items():
                         if price is not None and not math.isnan(price):
-                            all_prices[symbol] = round(float(price), 2)
+                            chunk_prices[symbol] = round(float(price), 2)
                         else:
                             logger.warning(f"Invalid price for {symbol}: {price}")
+                    return chunk_prices
                 else:
                     logger.warning(f"No valid data returned for chunk: {chunk}")
-
+                    return {}
             except Exception as e:
                 logger.error(f"Error fetching batch {chunk}: {e}")
-                continue
-                
+                return {}
+
+        chunks = list(get_chunks(symbols, chunk_size))
+        if not chunks:
+            return all_prices
+
+        max_workers = min(4, len(chunks))
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = [executor.submit(fetch_chunk, chunk) for chunk in chunks]
+            for future in as_completed(futures):
+                all_prices.update(future.result())
+
         return all_prices

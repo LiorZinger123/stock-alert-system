@@ -67,8 +67,8 @@ class TriggerCheckerWorker:
                 current_price = price_updates[symbol]
                 
                 if self.check_condition(alert, current_price):
-                    await self.trigger_notification(alert, current_price)
-                    triggered_count += 1
+                    if await self.trigger_notification(alert, current_price):
+                        triggered_count += 1
 
         logger.info(f"Finished processing batch. Triggered {triggered_count} alerts.")
 
@@ -79,7 +79,7 @@ class TriggerCheckerWorker:
             return current_price <= alert.target_price
         return False
 
-    async def trigger_notification(self, alert: Alert, current_price: float) -> None:
+    async def trigger_notification(self, alert: Alert, current_price: float) -> bool:
         try:
             outbox_messages = [
                 {
@@ -98,11 +98,12 @@ class TriggerCheckerWorker:
                     )
                 }
             ]
-            await self.alert_service.mark_alert_as_pending(
+            marked_pending = await self.alert_service.mark_alert_as_pending(
                 alert.id,
                 current_price,
                 outbox_messages
             )
+            return marked_pending
         except Exception as e:
             logger.error(f"Failed to process notification pipeline for alert {alert.id}: {e}")
             raise e
