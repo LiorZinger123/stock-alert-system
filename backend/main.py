@@ -5,6 +5,7 @@ import asyncio
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
+from core.config import settings
 from core.database import engine
 from services.container import redis_service
 from api.routes.me import router as me_router
@@ -51,6 +52,7 @@ origins = [
     "http://localhost:5173",
     "http://127.0.0.1:3000",
     "http://127.0.0.1:5173",
+    settings.FRONTEND_URL
 ]
 
 app = FastAPI(lifespan=lifespan)

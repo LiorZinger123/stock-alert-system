@@ -10,6 +10,7 @@ class EmailSettings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
+    SMTP_TIMEOUT_SECONDS: float = 20.0
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

@@ -20,7 +20,7 @@ class WorkerAlertService:
 
     async def try_start_event(self, event_id: int, event_type: str) -> bool:
         now = datetime.now(timezone.utc)
-        lease_until = now + timedelta(minutes=5)
+        lease_until = now + timedelta(minutes=2)
         async with self.session_factory() as session:
             existing = await session.get(ProcessedEvent, event_id)
             if existing:
